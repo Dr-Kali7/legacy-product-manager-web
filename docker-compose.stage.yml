@@ -1,0 +1,67 @@
+version: '3.8'
+name: pim-stage
+
+services:
+  redis:
+    image: redis/redis-stack-server:7.4.0-v3
+    container_name: pim-stage-redis
+    restart: unless-stopped
+    # redis-stack-server loads the search module via its entrypoint; overriding `command`
+    # would bypass it, so pass server flags through REDIS_ARGS instead.
+    environment:
+      REDIS_ARGS: >-
+        --requirepass ${REDIS_PASSWORD}
+        --appendonly yes
+        --appendfsync everysec
+        --maxmemory ${REDIS_MAXMEMORY}
+        --maxmemory-policy ${REDIS_POLICY}
+    env_file:
+      - .env.stage
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redis_stage_data:/data
+    networks:
+      - pim-stage-network
+
+  product-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pim-stage-web
+    ports:
+      - "8004:8000"
+    environment:
+      - ENVIRONMENT=staging
+      - DEBUG=false
+      - SECRET_KEY=${SECRET_KEY}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - LOG_LEVEL=INFO
+      - PYTHONPATH=/app
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+    env_file:
+      - .env.stage
+    volumes:
+      - ./logs-stage:/app/logs
+      - ./backend/credentials:/app/credentials:ro
+      - ./backend/data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - pim-stage-network
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+
+networks:
+  pim-stage-network:
+    driver: bridge
+
+volumes:
+  redis_stage_data:

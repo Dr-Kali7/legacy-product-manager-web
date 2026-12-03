@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis/redis-stack-server:7.4.0-v3
+    container_name: redis
+    restart: unless-stopped
+    # redis-stack-server loads the search module via its entrypoint; overriding `command`
+    # would bypass it, so pass server flags through REDIS_ARGS instead.
+    environment:
+      REDIS_ARGS: >-
+        --requirepass ${REDIS_PASSWORD}
+        --appendonly yes
+        --appendfsync everysec
+        --maxmemory ${REDIS_MAXMEMORY}
+        --maxmemory-policy ${REDIS_POLICY}
+    env_file: .env
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - product-manager-network
+
+  product-manager:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: product-manager-web
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - SECRET_KEY=${SECRET_KEY:-your-production-secret-key-change-this}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - LOG_LEVEL=INFO
+      - PYTHONPATH=/app
+      # AI Integration
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+    env_file:
+      - .env
+    volumes:
+      - ./logs:/app/logs
+      - ./backend/credentials:/app/credentials:ro
+      - ./backend/data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - product-manager-network
+    security_opt:
+      - no-new-privileges:true
+    read_only: false
+    tmpfs:
+      - /tmp
+    # user: "1001:1001"  # Commented out to run as current user
+
+networks:
+  product-manager-network:
+    driver: bridge
+
+volumes:
+  redis_data:

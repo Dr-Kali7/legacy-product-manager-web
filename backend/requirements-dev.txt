@@ -1,0 +1,5 @@
+pre-commit
+# Pin to match .pre-commit-config.yaml hook revisions
+ruff==0.15.6
+mypy==1.19.1
+types-requests

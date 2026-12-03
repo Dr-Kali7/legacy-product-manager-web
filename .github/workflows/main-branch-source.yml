@@ -1,0 +1,25 @@
+# Optional policy: pull requests targeting main must originate from branch "develop".
+# Enable by merging this workflow; adjust branch names here if your workflow differs.
+# Note: direct pushes to main are not blocked by this file — use GitHub branch protection
+# (Require a pull request, restrict who can push) alongside this check.
+
+name: Main ← develop only
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+    branches: [main]
+
+jobs:
+  enforce-source-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require source branch develop
+        if: github.head_ref != 'develop'
+        run: |
+          echo "::error title=Invalid source branch::Pull requests to \`main\` must use \`develop\` as the source branch (got: ${{ github.head_ref }})."
+          exit 1
+
+      - name: OK
+        if: github.head_ref == 'develop'
+        run: echo "Source branch is develop."
